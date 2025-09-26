@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Food App</title>
+  <style>
+    :root{--accent:#ff6b6b;--muted:#666}
+    *{box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;margin:0;background:#fafafa;color:#111}
+    header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;background:white;box-shadow:0 2px 6px rgba(10,10,10,0.05)}
+    h1{margin:0;font-size:18px}
+    .container{max-width:1100px;margin:20px auto;padding:0 16px}
+    .controls{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+    .search{flex:1;display:flex}
+    input[type=text]{width:100%;padding:10px 12px;border:1px solid #e6e6e6;border-radius:8px}
+    .categories{display:flex;gap:8px}
+    .cat-btn{padding:8px 12px;border-radius:20px;border:1px solid transparent;background:white;cursor:pointer}
+    .cat-btn.active{border-color:var(--accent);background:linear-gradient(90deg,rgba(255,107,107,0.08),rgba(255,107,107,0.02))}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+    .card{background:white;border-radius:12px;padding:12px;box-shadow:0 6px 18px rgba(20,20,20,0.04);display:flex;flex-direction:column;gap:8px}
+    .thumb{height:140px;border-radius:10px;background-size:cover;background-position:center}
+    .row{display:flex;justify-content:space-between;align-items:center}
+    .price{font-weight:700;color:var(--accent)}
+    .btn{border:0;padding:8px 10px;border-radius:8px;cursor:pointer}
+    .btn-primary{background:var(--accent);color:white}
+    .btn-ghost{background:transparent;border:1px solid #eee}
+    .cart{position:fixed;right:16px;bottom:16px;background:var(--accent);color:white;padding:12px 14px;border-radius:999px;box-shadow:0 8px 20px rgba(0,0,0,0.12);cursor:pointer}
+    .sidebar{position:fixed;right:0;top:0;height:100%;width:320px;background:white;box-shadow:-6px 0 24px rgba(10,10,10,0.08);transform:translateX(100%);transition:transform .25s ease;padding:16px;display:flex;flex-direction:column;gap:12px}
+    .sidebar.open{transform:translateX(0)}
+    .cart-item{display:flex;gap:10px;align-items:center}
+    footer{text-align:center;margin:32px 0;color:var(--muted)}
+    @media (max-width:420px){.thumb{height:110px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🍽️ Foodie — Simple Food App</h1>
+    <div>Welcome</div>
+  </header>
+
+  <main class="container">
+    <div class="controls">
+      <div class="search">
+        <input id="search" type="text" placeholder="Search dishes, e.g. pizza, salad..." />
+      </div>
+      <div class="categories" id="categories"></div>
+    </div>
+
+    <section class="grid" id="menu"></section>
+
+    <button id="openCart" class="cart">🛒 <span id="cartCount">0</span></button>
+
+    <aside id="sidebar" class="sidebar" aria-hidden="true">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Your Cart</strong>
+        <button id="closeCart" class="btn btn-ghost">Close</button>
+      </div>
+      <div id="cartItems" style="display:flex;flex-direction:column;gap:10px;overflow:auto"></div>
+      <div style="margin-top:auto">
+        <div class="row"><div>Total:</div><div class="price" id="total">₹0</div></div>
+        <button id="checkout" class="btn btn-primary" style="width:100%;margin-top:8px">Checkout</button>
+      </div>
+    </aside>
+
+    <footer>Built with plain HTML/CSS/JS — copy, modify and extend 😊</footer>
+  </main>
+
+  <script>
+    // Sample data
+    const items = [
+      {id:1,name:'Margherita Pizza',category:'Pizza',price:249,image:'https://images.unsplash.com/photo-1601924638867-3ec7f120b7f8?auto=format&fit=crop&w=800&q=60'},
+      {id:2,name:'Pepperoni Pizza',category:'Pizza',price:299,image:'https://images.unsplash.com/photo-1542281286-9e0a16bb7366?auto=format&fit=crop&w=800&q=60'},
+      {id:3,name:'Veg Burger',category:'Burgers',price:149,image:'https://images.unsplash.com/photo-1550317138-10000687a72b?auto=format&fit=crop&w=800&q=60'},
+      {id:4,name:'Grilled Sandwich',category:'Sandwich',price:129,image:'https://images.unsplash.com/photo-1550316273-4f9e1f2ec7b5?auto=format&fit=crop&w=800&q=60'},
+      {id:5,name:'Caesar Salad',category:'Salad',price:179,image:'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=60'},
+      {id:6,name:'Pasta Alfredo',category:'Pasta',price:219,image:'https://images.unsplash.com/photo-1525755662778-989d0524087e?auto=format&fit=crop&w=800&q=60'}
+    ];
+
+    const state = {query:'',category:'All',cart:{}};
+
+    const menuEl = document.getElementById('menu');
+    const categoriesEl = document.getElementById('categories');
+    const searchEl = document.getElementById('search');
+    const cartCountEl = document.getElementById('cartCount');
+    const sidebar = document.getElementById('sidebar');
+    const cartItemsEl = document.getElementById('cartItems');
+    const totalEl = document.getElementById('total');
+
+    // build categories
+    const cats = ['All',...new Set(items.map(i=>i.category))];
+    cats.forEach(cat=>{
+      const b = document.createElement('button');
+      b.textContent = cat;
+      b.className = 'cat-btn' + (cat==='All'? ' active':'');
+      b.addEventListener('click', ()=>{document.querySelectorAll('.cat-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');state.category=cat;render();});
+      categoriesEl.appendChild(b);
+    });
+
+    searchEl.addEventListener('input', e=>{state.query=e.target.value.trim().toLowerCase();render();});
+
+    function render(){
+      menuEl.innerHTML='';
+      const filtered = items.filter(it=>{
+        const matchCat = state.category==='All' || it.category===state.category;
+        const matchQuery = !state.query || (it.name.toLowerCase().includes(state.query) || it.category.toLowerCase().includes(state.query));
+        return matchCat && matchQuery;
+      });
+
+      if(filtered.length===0){menuEl.innerHTML='<div style="padding:16px;color:var(--muted)">No items found.</div>';return}
+
+      filtered.forEach(it=>{
+        const c = document.createElement('article');c.className='card';
+        c.innerHTML = `
+          <div class="thumb" style="background-image:url('${it.image}')"></div>
+          <div style="flex:1">
+            <div class="row"><strong>${it.name}</strong><div class="price">₹${it.price}</div></div>
+            <div style="color:var(--muted);font-size:13px;margin-top:6px">${it.category}</div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn btn-primary add">Add</button>
+            <button class="btn btn-ghost fav">♥</button>
+          </div>
+        `;
+        c.querySelector('.add').addEventListener('click', ()=>addToCart(it.id));
+        c.querySelector('.fav').addEventListener('click', (e)=>{e.target.textContent = e.target.textContent==='♥' ? '♥' : '♥'; /* placeholder for favorites */});
+        menuEl.appendChild(c);
+      });
+    }
+
+    function addToCart(id){
+      state.cart[id] = (state.cart[id]||0)+1;
+      updateCartUI();
+    }
+
+    function removeFromCart(id){
+      delete state.cart[id];
+      updateCartUI();
+    }
+
+    function changeQty(id,delta){
+      state.cart[id] = Math.max(0,(state.cart[id]||0)+delta);
+      if(state.cart[id]===0) delete state.cart[id];
+      updateCartUI();
+    }
+
+    function updateCartUI(){
+      const entries = Object.entries(state.cart);
+      cartCountEl.textContent = entries.reduce((s,[_id,q])=>s+q,0);
+      cartItemsEl.innerHTML = '';
+      let total = 0;
+      entries.forEach(([id,q])=>{
+        const item = items.find(i=>i.id==id);
+        total += item.price*q;
+        const el = document.createElement('div');el.className='cart-item';
+        el.innerHTML = `
+          <div style="flex:1">
+            <div style="font-weight:600">${item.name}</div>
+            <div style="font-size:13px;color:var(--muted)">₹${item.price} × ${q}</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <button class="btn btn-ghost" data-id="${id}" data-action="+">+</button>
+            <button class="btn btn-ghost" data-id="${id}" data-action="-">-</button>
+            <button class="btn" style="background:transparent;color:#ff4d4d" data-id="${id}" data-action="x">Remove</button>
+          </div>
+        `;
+        cartItemsEl.appendChild(el);
+      });
+      totalEl.textContent = `₹${total}`;
+
+      // attach listeners
+      cartItemsEl.querySelectorAll('button').forEach(b=>{
+        b.addEventListener('click', ()=>{
+          const id = b.getAttribute('data-id');
+          const action = b.getAttribute('data-action');
+          if(action==='+') changeQty(id,1);
+          if(action==='-') changeQty(id,-1);
+          if(action==='x') removeFromCart(id);
+        });
+      });
+    }
+
+    // cart open/close
+    document.getElementById('openCart').addEventListener('click', ()=>{sidebar.classList.add('open');sidebar.setAttribute('aria-hidden','false');});
+    document.getElementById('closeCart').addEventListener('click', ()=>{sidebar.classList.remove('open');sidebar.setAttribute('aria-hidden','true');});
+    document.getElementById('checkout').addEventListener('click', ()=>{if(Object.keys(state.cart).length===0){alert('Your cart is empty');return}alert('Thanks for ordering! (demo)');state.cart={};updateCartUI();sidebar.classList.remove('open');});
+
+    // initial render
+    render();
+    updateCartUI();
+  </script>
+</body>
+</html>
